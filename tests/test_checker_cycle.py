@@ -11,6 +11,7 @@ from sqlmodel import Session
 
 from src import services_manager
 from src.config import get_config
+from src.db_models import AppointmentLog
 from src.munich_api_client import ApiResponse
 from src.repositories import (
     AppointmentLogRepository,
@@ -91,6 +92,7 @@ def sent_to(bot, user_id):
 def fresh_checker_state(monkeypatch):
     monkeypatch.setattr(appointment_checker, "_catalog_refreshed_at", None)
     monkeypatch.setattr(appointment_checker, "_paused_swept_on", None)
+    monkeypatch.setattr(appointment_checker, "_logs_pruned_on", None)
     refreshes = []
     monkeypatch.setattr(
         services_manager, "refresh_catalog", lambda: refreshes.append(1) or True
@@ -672,6 +674,41 @@ class TestHousekeeping:
         assert fresh_checker_state == [1]
         await cycle(bot, now=NOW + timedelta(minutes=1))
         assert fresh_checker_state == [1, 1]
+
+    async def test_free_day_logs_older_than_the_retention_are_deleted_daily(
+        self, db, bot
+    ):
+        def add_log(found_at):
+            with Session(db) as session:
+                session.add(
+                    AppointmentLog(
+                        found_at=found_at, service_id=SERVICE, office_id=A, data="{}"
+                    )
+                )
+                session.commit()
+
+        def logged():
+            with Session(db) as session:
+                return sorted(
+                    log.found_at
+                    for log in AppointmentLogRepository(session).get_recent_logs()
+                )
+
+        retention = appointment_checker.LOG_RETENTION
+        add_log(NOW - retention - timedelta(minutes=1))
+        add_log(NOW - retention + timedelta(minutes=1))
+
+        await run_check_cycle(bot, TODAY, NOW, services=frozenset({SERVICE}))
+        assert len(logged()) == 2
+
+        await cycle(bot)
+        assert logged() == [NOW - retention + timedelta(minutes=1)]
+
+        add_log(NOW - retention - timedelta(minutes=1))
+        await cycle(bot, now=NOW + timedelta(hours=1))
+        assert len(logged()) == 2
+        await cycle(bot, now=NOW + timedelta(days=1), today=TODAY + timedelta(days=1))
+        assert logged() == []
 
 
 ADMIN = 999000

@@ -161,6 +161,14 @@ class AppointmentLogRepository:
         self.session.refresh(log)
         return log
 
+    def delete_older_than(self, cutoff: datetime) -> int:
+        """Delete logs found before cutoff; returns how many were deleted"""
+        result = self.session.exec(
+            delete(AppointmentLog).where(AppointmentLog.found_at < cutoff)
+        )
+        self.session.commit()
+        return result.rowcount
+
     def get_recent_logs(
         self, service_id: int | None = None, limit: int = 100
     ) -> list[AppointmentLog]:

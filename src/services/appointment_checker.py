@@ -46,6 +46,7 @@ logger = logging.getLogger(__name__)
 MAX_CONSECUTIVE_FAILURES = 5
 CATALOG_REFRESH_INTERVAL = timedelta(hours=6)
 CATALOG_RETRY_INTERVAL = timedelta(minutes=1)
+LOG_RETENTION = timedelta(days=30)
 
 # Notfall-Hilfe Aufenthaltstitel: the city releases these slots on quarter-hour marks and they are
 # taken within about two minutes, so they get extra checks right after each mark.
@@ -91,6 +92,7 @@ stats = {
 
 _catalog_refreshed_at: datetime | None = None
 _paused_swept_on: date | None = None
+_logs_pruned_on: date | None = None
 
 
 def get_stats() -> dict:
@@ -188,6 +190,22 @@ async def _end_paused_past_deadline(bot, today: date, now: datetime) -> int:
     for watch_id in due:
         ended += await end_watch_by_checker(bot, watch_id, "deadline", now)
     return ended
+
+
+def _prune_logs_if_due(today: date, now: datetime) -> None:
+    """Once a day, delete free-day logs older than LOG_RETENTION."""
+    global _logs_pruned_on
+    if _logs_pruned_on == today:
+        return
+    _logs_pruned_on = today
+    with get_session() as session:
+        deleted = AppointmentLogRepository(session).delete_older_than(
+            now - LOG_RETENTION
+        )
+    if deleted:
+        logger.info(
+            f"Deleted {deleted} free-day log(s) older than {LOG_RETENTION.days} days"
+        )
 
 
 async def _end_finished(
@@ -357,6 +375,7 @@ async def run_check_cycle(
     remaining = await _end_finished(bot, active, today, now, result)
     if services is None:
         result.ended += await _end_paused_past_deadline(bot, today, now)
+        _prune_logs_if_due(today, now)
 
     by_service: dict[int, list[tuple[WatchRecord, Window]]] = defaultdict(list)
     for rec, window in remaining:
