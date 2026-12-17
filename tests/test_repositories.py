@@ -4,6 +4,7 @@ Tests for repository layer (data access layer)
 
 from datetime import datetime, timedelta
 
+from src.db_models import AppointmentLog
 from src.repositories import (
     AppointmentLogRepository,
     BookingSessionRepository,
@@ -128,6 +129,25 @@ class TestAppointmentLogRepository:
 
         logs = repo.get_recent_logs(limit=3)
         assert len(logs) == 3
+
+    def test_delete_older_than(self, db_session):
+        repo = AppointmentLogRepository(db_session)
+        cutoff = datetime(2026, 11, 1, 12, 0)
+        for found_at in (
+            cutoff - timedelta(days=1),
+            cutoff,
+            cutoff + timedelta(days=1),
+        ):
+            db_session.add(
+                AppointmentLog(found_at=found_at, service_id=1, office_id=2, data="{}")
+            )
+        db_session.commit()
+
+        assert repo.delete_older_than(cutoff) == 1
+        assert sorted(log.found_at for log in repo.get_recent_logs()) == [
+            cutoff,
+            cutoff + timedelta(days=1),
+        ]
 
 
 class TestBookingSessionRepository:
