@@ -2,9 +2,11 @@
 Pytest configuration and shared fixtures for tests
 """
 
+import os
 from datetime import date, datetime
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -78,14 +80,29 @@ def catalog_payload() -> dict:
 
 @pytest.fixture(name="db_engine")
 def db_engine_fixture():
-    """Create in-memory SQLite database engine for testing"""
+    """Empty database: in-memory SQLite, or Postgres when TEST_DATABASE_URL is set"""
+    if url := os.environ.get("TEST_DATABASE_URL"):
+        engine = create_engine(url)
+        with engine.begin() as conn:
+            # Sessions a test left open would block DROP TABLE
+            conn.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+                )
+            )
+        SQLModel.metadata.drop_all(engine)
+        SQLModel.metadata.create_all(engine)
+        yield engine
+        engine.dispose()
+        return
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,  # Keep single connection for in-memory DB
     )
     SQLModel.metadata.create_all(engine)
-    return engine
+    yield engine
 
 
 @pytest.fixture(name="db_session")

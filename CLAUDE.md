@@ -78,8 +78,9 @@ python3 telegram_bot.py
 │   │   └── background.py       # run_for_user: slow work outside the update queue
 │   ├── i18n/                    # Bot text in English and Russian, t() and user language (see DOCS/I18N.md)
 │   ├── config.py               # Pydantic Settings
-│   ├── database.py             # Engine, sessions, migrations (PRAGMA user_version)
+│   ├── database.py             # SQLite or Postgres engine, sessions, SQLite migrations (PRAGMA user_version)
 │   ├── db_models.py            # SQLModel ORM models
+│   ├── copy_to_postgres.py     # Copies the SQLite file into an empty Postgres database
 │   ├── repositories.py         # Repository pattern for DB access (WatchRepository, ...)
 │   ├── booking_api.py          # Booking API integration
 │   ├── munich_api_client.py    # HTTP client for the city API (status and error codes)
@@ -88,7 +89,7 @@ python3 telegram_bot.py
 ├── tests/                       # pytest; tests/fakes.py has FakeBot, fake updates and contexts
 ├── DOCS/                        # Documentation
 ├── .env                         # Configuration (not committed)
-└── bot_data.db                 # SQLite database
+└── bot_data.db                 # SQLite database (not used when DATABASE_URL is set)
 ```
 
 ### Layers
