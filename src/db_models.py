@@ -8,7 +8,7 @@ Provides type-safe ORM with Pydantic validation
 from datetime import datetime
 
 from pydantic import NaiveDatetime
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import BigInteger, Text, UniqueConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -17,7 +17,7 @@ class User(SQLModel, table=True):
 
     __tablename__ = "users"
 
-    user_id: int = Field(primary_key=True)
+    user_id: int = Field(primary_key=True, sa_type=BigInteger)
     username: str | None = Field(default=None, max_length=255)
     subscribed_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
     start_date: str | None = Field(default=None, max_length=10)
@@ -40,7 +40,7 @@ class ServiceSubscription(SQLModel, table=True):
     __tablename__ = "service_subscriptions"
 
     id: int | None = Field(default=None, primary_key=True)
-    user_id: int = Field(foreign_key="users.user_id", index=True)
+    user_id: int = Field(foreign_key="users.user_id", index=True, sa_type=BigInteger)
     service_id: int = Field(index=True)
     office_id: int
     subscribed_at: NaiveDatetime = Field(default_factory=datetime.utcnow)
@@ -73,14 +73,14 @@ class BookingSession(SQLModel, table=True):
 
     __tablename__ = "booking_sessions"
 
-    user_id: int = Field(primary_key=True)
+    user_id: int = Field(primary_key=True, sa_type=BigInteger)
     state: str = Field(
         max_length=50
     )  # SELECTING_TIME, ASKING_NAME, ASKING_EMAIL, CONFIRMING
     service_id: int
     office_id: int
     date: str = Field(max_length=10)  # YYYY-MM-DD
-    captcha_token: str = Field(max_length=500)
+    captcha_token: str = Field(sa_type=Text)
 
     # Booking data (collected during conversation)
     timestamp: int | None = Field(default=None)  # Unix timestamp of selected slot
@@ -107,7 +107,7 @@ class Watch(SQLModel, table=True):
     __tablename__ = "watches"
 
     id: int | None = Field(default=None, primary_key=True)
-    user_id: int = Field(foreign_key="users.user_id", index=True)
+    user_id: int = Field(foreign_key="users.user_id", index=True, sa_type=BigInteger)
     service_id: int = Field(index=True)
     office_id: int | None = None  # None = all public offices of the service
 
@@ -135,7 +135,7 @@ class Watch(SQLModel, table=True):
 
     # live alert message; alert_chat_id and alert_message_id both None = no live alert
     alerted_slots: str = "[]"  # JSON list of slot keys already alerted
-    alert_chat_id: int | None = None
+    alert_chat_id: int | None = Field(default=None, sa_type=BigInteger)
     alert_message_id: int | None = Field(default=None, index=True)
     # "slots" | "empty" | "ended"
     alert_kind: str | None = Field(default=None, max_length=8)
@@ -152,8 +152,8 @@ class PendingRetire(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("chat_id", "message_id"),)
 
     id: int | None = Field(default=None, primary_key=True)
-    user_id: int = Field(index=True)
-    chat_id: int
+    user_id: int = Field(index=True, sa_type=BigInteger)
+    chat_id: int = Field(sa_type=BigInteger)
     message_id: int
     text: str  # final HTML the message is edited to
     not_before: NaiveDatetime = Field(index=True)

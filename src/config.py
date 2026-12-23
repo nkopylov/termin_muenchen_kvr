@@ -30,6 +30,9 @@ class BotConfig(BaseSettings):
 
     # Database settings
     db_file: str = Field("bot_data.db", description="SQLite database file path")
+    database_url: Optional[str] = Field(
+        None, description="Postgres URL; when set, it is used instead of db_file"
+    )
 
     # Munich appointment system settings
     check_interval: int = Field(

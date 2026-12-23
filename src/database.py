@@ -1,4 +1,4 @@
-# ABOUTME: SQLite engine, schema creation and in-place migrations (subscriptions to watches).
+# ABOUTME: SQLite or Postgres engine, schema creation and in-place SQLite migrations.
 # ABOUTME: get_session() is the context manager every repository call runs in.
 """
 Database initialization and session management
@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from itertools import groupby
 
+from sqlalchemy import make_url
 from sqlmodel import Session, SQLModel, create_engine
 
 import src.db_models  # noqa: F401  (registers tables on SQLModel.metadata)
@@ -28,17 +29,28 @@ def get_engine():
     global _engine
     if _engine is None:
         config = get_config()
-        database_url = f"sqlite:///{config.db_file}"
+        if config.database_url:
+            _engine = create_postgres_engine(config.database_url)
+            logger.info(f"Database engine created: {_engine.url!r}")
+        else:
+            database_url = f"sqlite:///{config.db_file}"
 
-        _engine = create_engine(
-            database_url,
-            echo=False,  # Set to True for SQL debugging
-            connect_args={"check_same_thread": False},  # Needed for SQLite
-        )
+            _engine = create_engine(
+                database_url,
+                echo=False,  # Set to True for SQL debugging
+                connect_args={"check_same_thread": False},  # Needed for SQLite
+            )
 
-        logger.info(f"Database engine created: {config.db_file}")
+            logger.info(f"Database engine created: {config.db_file}")
 
     return _engine
+
+
+def create_postgres_engine(url: str):
+    """Engine for a Postgres URL; replaces connections the server has closed"""
+    return create_engine(
+        make_url(url).set(drivername="postgresql+psycopg"), pool_pre_ping=True
+    )
 
 
 def init_database() -> None:
@@ -50,7 +62,9 @@ def init_database() -> None:
 
     # Create all tables
     SQLModel.metadata.create_all(engine)
-    _run_migrations(engine)
+    # The migrations only concern SQLite files that predate watches
+    if engine.dialect.name == "sqlite":
+        _run_migrations(engine)
 
     logger.info("Database tables initialized")
 
